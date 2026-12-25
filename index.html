@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko" data-theme="">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; connect-src 'self' https://api.github.com https://*.trycloudflare.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob:; connect-src 'self' https://api.github.com https://*.trycloudflare.com https://*.workers.dev; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
@@ -502,6 +502,12 @@ dialog.modal::backdrop { background: rgb(0 0 0 / 0.32); }
 .team-section { margin-top: 24px; }
 .team-table th { height: 32px; padding: 0 12px 0 0; text-align: left; font-weight: 400; font-size: var(--fs-meta); color: var(--ink-2); border-bottom: 1px solid var(--rule); }
 .team-table td { padding-right: 12px; }
+.table-wrap { overflow-x: auto; }
+.play-section { margin-top: 32px; }
+.play-table { min-width: 620px; }
+.play-table th { height: 32px; padding: 0 12px 0 0; text-align: left; font-weight: 400; font-size: var(--fs-meta); color: var(--ink-2); border-bottom: 1px solid var(--rule); }
+.play-table td { padding-right: 12px; }
+.play-log { margin: 4px 0 12px; padding-left: 18px; color: var(--ink-2); line-height: 1.8; }
 .team-table .col-name { width: 200px; }
 .team-table .col-sat { width: 280px; }
 .team-name { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; width: auto; max-width: 100%; }
@@ -1029,7 +1035,7 @@ if (window.top !== window) document.documentElement.hidden = true; // 남의 사
 addEventListener('hashchange', function () { location.reload(); }); // 열려 있는 채로 새 초대 주소를 눌렀을 때
 (function () {
   var base = '';
-  var ok = function (u) { return /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/$/.test(u || '') ? u : ''; };
+  var ok = function (u) { return /^https:\/\/[a-z0-9.-]+\.(trycloudflare\.com|workers\.dev)\/$/.test(u || '') ? u : ''; };
   var ask = function (url, head) {
     return fetch(url, { headers: head || {}, cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (o) { if (!ok(o.url)) throw new Error('주소 없음'); return o.url; });
@@ -1045,6 +1051,7 @@ addEventListener('hashchange', function () { location.reload(); }); // 열려 �
     return fetch(u + 'api', init).then(function (r) { if (!/json/.test(r.headers.get('content-type') || '')) throw new Error('HTTP ' + r.status); return r; });
   }
   window.QA_BASE = where;
+  window.QA_RAW = function () { return where().then(function (u) { return /\.workers\.dev\/$/.test(u); }); }; // 인터넷 서버는 파일을 따로 주고받는다
   // 안 닿으면 서버가 새 주소로 다시 켜졌을 수 있다: 주소를 다시 알아보고, 바뀌었을 때만 한 번 더 보낸다
   window.QA_POST = function (init) {
     return where().then(function (u) {
@@ -1059,6 +1066,22 @@ addEventListener('hashchange', function () { location.reload(); }); // 열려 �
 <script>
 window.QA_BASE = window.QA_BASE || function () { return Promise.resolve('/'); };
 window.QA_POST = window.QA_POST || function (init) { return fetch('/api', init); };
+// 인터넷 서버(cloud/)에서는 파일을 4MB 토막으로 먼저 올리고 번호만 보낸다. 받을 때도 번호를 받아 따로 내려받는다
+window.QA_UP = function (b64, key) {
+  var bin = atob(b64), id = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''), step = 4 * 1024 * 1024;
+  function part(base, n, tries) {
+    var from = n * step;
+    if (from >= bin.length) return 'up-' + id;
+    var to = Math.min(bin.length, from + step), u8 = new Uint8Array(to - from);
+    for (var i = from; i < to; i++) u8[i - from] = bin.charCodeAt(i);
+    return fetch(base + 'up?id=' + id + '&n=' + n, { method: 'POST', headers: { 'x-qa-key': key }, body: u8 }).then(function (r) {
+      if (r.ok) return part(base, n + 1, 0);
+      if (r.status === 507) return r.json().then(function (o) { throw Object.assign(new Error(o.reason), { reply: o }); });
+      throw new Error('HTTP ' + r.status);
+    }).catch(function (e) { if (e.reply || tries >= 2) throw e; return part(base, n, tries + 1); });
+  }
+  return window.QA_BASE().then(function (base) { return part(base, 0, 0); });
+};
 window.google = { script: { get run() {
   var ok = function () {}, bad = function () {};
   var p = new Proxy({}, { get: function (_, fn) {
@@ -1068,9 +1091,14 @@ window.google = { script: { get run() {
       var args = Array.prototype.slice.call(arguments), last = args[args.length - 1];
       var head = { 'content-type': 'application/json' };
       if (last && last.qaKey) head['x-qa-key'] = last.qaKey;
-      window.QA_POST({ method: 'POST', headers: head, body: JSON.stringify({ fn: fn, args: args }) })
+      var file = fn === 'uploadFile' && window.QA_RAW ? window.QA_RAW().then(function (raw) { return raw && args[3] ? window.QA_UP(args[3], head['x-qa-key']).then(function (id) { args[3] = id; }) : null; }) : Promise.resolve();
+      file.then(function () { return window.QA_POST({ method: 'POST', headers: head, body: JSON.stringify({ fn: fn, args: args }) }); })
         .then(function (r) { if (!/json/.test(r.headers.get('content-type') || '')) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(ok, bad);
+        .then(function (o) {
+          if (fn !== 'getFile' || !o || !/^dl-/.test(o.b64 || '')) return o;
+          return window.QA_BASE().then(function (base) { return fetch(base + 'dl/' + o.b64.slice(3)); }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); }).then(function (b) { o.blob = b; return o; });
+        })
+        .then(ok, function (e) { if (e && e.reply) ok(e.reply); else bad(e); });
     };
   } });
   return p;
@@ -2201,17 +2229,17 @@ function qaCall(fn /*, ...args */) {
   // ---------------------------------------------------------------- 토스트 (하나의 모양)
   // 마우스가 올라가 있거나 키보드 포커스가 안에 있으면 멈추고, 떠나면 남은 시간만큼 다시 센다.
   var T = { timer: 0, ms: 0, until: 0, left: 0, hover: false, undo: null, tick: 0, num: null };
-  function toastHeld() { return T.hover || $('toast').contains(document.activeElement); }
+  function toastHeld() { return T.hover || toastBox().contains(document.activeElement); }
   function holdToast() {
     if (!T.timer) return;
     clearTimeout(T.timer);
     T.timer = 0;
     T.left = Math.max(0, T.until - Date.now());
-    $('toast').classList.add('held'); // 되돌리기 고리도 같이 멈춘다
+    toastBox().classList.add('held'); // 되돌리기 고리도 같이 멈춘다
   }
   function releaseToast() {
-    if (T.timer || toastHeld() || !$('toast').classList.contains('on')) return;
-    $('toast').classList.remove('held');
+    if (T.timer || toastHeld() || !toastBox().classList.contains('on')) return;
+    toastBox().classList.remove('held');
     armToast(Math.max(1500, T.left));
   }
   // 되돌리기 고리(#470): 남은 시간만큼 줄어들고 가운데 숫자가 센다
@@ -2234,9 +2262,16 @@ function qaCall(fn /*, ...args */) {
     var left = T.timer ? T.until - Date.now() : T.left;
     T.num.textContent = String(Math.max(1, Math.ceil(left / 1000)));
   }
+  // 알림 상자는 열린 창 안으로 옮겨 다닌다. 그 창이 닫히며 지워지면 상자도 떨어져 나가므로 들고 있다가 다시 붙인다
+  var TOAST_EL = null;
+  function toastBox() {
+    TOAST_EL = $('toast') || TOAST_EL;
+    if (!TOAST_EL.isConnected) document.body.appendChild(TOAST_EL);
+    return TOAST_EL;
+  }
   function toast(msg, o) {
     o = o || {};
-    var el = $('toast');
+    var el = toastBox();
     var dlgs = document.querySelectorAll('dialog[open]');
     var host = dlgs.length ? dlgs[dlgs.length - 1] : document.body;
     if (el.parentNode !== host) host.appendChild(el);
@@ -2269,7 +2304,7 @@ function qaCall(fn /*, ...args */) {
     clearInterval(T.tick);
     T.timer = 0;
     T.undo = null;
-    $('toast').className = 'toast' + ($('toast').classList.contains('err') ? ' err' : '');
+    toastBox().className = 'toast' + (toastBox().classList.contains('err') ? ' err' : '');
   }
 
   // ---------------------------------------------------------------- 그리기
@@ -3000,6 +3035,7 @@ function qaCall(fn /*, ...args */) {
     if (!FILES[k]) {
       FILES[k] = callOnce('getFile', [no, id, size]).then(function (r) {
         if (!r || !r.ok) { delete FILES[k]; throw new Error((r && r.reason) || '첨부를 열지 못했어요'); }
+        if (r.blob) return { name: r.name, mime: r.mime, url: URL.createObjectURL(new Blob([r.blob], { type: r.as || r.mime })) };
         if (!r.b64) return { name: r.name, mime: r.mime, url: '' };
         var bin = atob(r.b64);
         var u8 = new Uint8Array(bin.length);
@@ -3511,7 +3547,7 @@ function qaCall(fn /*, ...args */) {
       if (out) dlg.close();
     });
     dlg.addEventListener('close', function () {
-      var t = $('toast');
+      var t = toastBox();
       if (t && dlg.contains(t)) document.body.appendChild(t);
     });
     if (removeOnClose) dlg.addEventListener('close', function () { dlg.remove(); });
@@ -4026,7 +4062,7 @@ function qaCall(fn /*, ...args */) {
         return window.QA_BASE().then(function (base) { h('a', { href: base + r.path, rel: 'noreferrer' }).click(); toast('내려받기를 시작했어요 · 다 받으면 파일을 두 번 눌러 켜 주세요', { ms: 9000 }); });
       });
     } }, icon('down2'), '게임 받기 · ' + Math.round(size / 1048576) + 'MB');
-    return h('div', { class: 'game-get' }, b, h('p', { class: 'meta' }, '윈도우 PC 에서 받아 주세요. 처음 켤 때 파란 경고 창이 뜨면 「추가 정보 › 실행」을 누르면 돼요. 예전 파일은 지워도 하던 기록은 그대로 이어져요.'));
+    return h('div', { class: 'game-get' }, b, h('p', { class: 'meta' }, '윈도우 PC 에서 받아 주세요. 파일 이름은 바꾸지 말아 주세요. 테스트판이라 언제 켰고 어디까지 갔는지가 개발자에게 보여요(게임 설정에서 끌 수 있어요). 처음 켤 때 파란 경고 창이 뜨면 「추가 정보 › 실행」을 누르면 돼요. 예전 파일은 지워도 하던 기록은 그대로 이어져요.'));
   }
 
   function buildCard(p) {
@@ -4254,10 +4290,49 @@ function qaCall(fn /*, ...args */) {
             h('h2', { class: 'block-title' }, '버전별 열린 이슈'),
             d.byVersion.length ? kvLinks(d.byVersion, function (x) { return x.key || '버전 없음'; }, function (x) { goFilter('버전:' + nospace(x.key) + ' ' + oq, 'all'); }, 'ver')
               : h('p', { class: 'table-empty' }, '열린 이슈가 없어요.')))),
+      playSection(),
       handSection()
     ]);
     dashIntro = false;
     refocus(root, keep);
+  }
+
+  // 플레이 현황: 주인에게만 보인다(서버도 주인에게만 준다). 줄을 누르면 최근 판이 펼쳐진다
+  var PLAY = { list: null, at: 0, open: '' };
+  var WEAPON = { scythe: '낫', fork: '창', flail: '해머', cleaver: '칼' };
+  var REGION = ['황동 외곽', '네온 골목', '냉각 구역', '용광로 지하', '딜러의 심장부'];
+  function playWhere(g) { return g.step > 15 ? '무한 ' + g.step : (REGION[Math.floor((g.step - 1) / 3)] || '') + ' ' + g.step + '/15'; }
+  function playTime(sec) { return sec < 60 ? sec + '초' : Math.floor(sec / 60) + '분'; }
+  function stampOf(ms) { return new Date(ms + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' '); }
+  function loadPlays() {
+    if (Date.now() - PLAY.at < 20000) return;
+    PLAY.at = Date.now();
+    send('plays', []).then(function (r) { if (r && r.ok) { PLAY.list = r.plays; bump(); render(); } });
+  }
+  function playSection() {
+    if (!SITE || !(S.me && S.me.owner)) return null;
+    loadPlays();
+    var L = PLAY.list || [];
+    return h('section', { class: 'play-section' },
+      h('h2', { class: 'block-title' }, '플레이 현황', h('span', { class: 'meta' }, '나에게만 보여요. 게시판에서 받은 게임(v0.3.0부터)을 켜면 저절로 올라와요. 줄을 누르면 최근 판이 나와요.')),
+      !PLAY.list ? h('p', { class: 'loading' }, '불러오는 중…') : !L.length ? h('p', { class: 'table-empty' }, '아직 받은 사람이 없어요.') :
+        h('div', { class: 'table-wrap' }, h('table', { class: 'table play-table' },
+          h('thead', null, h('tr', null, ['이름', '받음', '마지막 실행', '판', '가장 멀리', '클리어'].map(function (t) { return h('th', null, t); }))),
+          h('tbody', null, L.map(function (p) {
+            var got = Object.keys(p.dl).sort(function (a, b) { return p.dl[b] - p.dl[a]; })[0];
+            var on = PLAY.open === p.who;
+            var go = function () { PLAY.open = on ? '' : p.who; bump(); render(); };
+            return [h('tr', { class: 'clickable', onclick: go },
+              h('td', null, h('button', { type: 'button', class: 'link-btn', 'data-key': 'play:' + p.who, 'aria-expanded': on ? 'true' : 'false', onclick: function (e) { e.stopPropagation(); go(); } }, nameOf(p.who))),
+              h('td', { class: 'meta tnum' }, got ? got + ' · ' + stampOf(p.dl[got]) : '-'),
+              h('td', { class: 'tnum' }, p.last ? stampOf(p.last) + ' · v' + p.v : '아직 안 켬'),
+              h('td', { class: 'tnum' }, p.runs ? p.runs + '판' : '-'),
+              h('td', null, p.best ? playWhere({ step: p.best }) : '-'),
+              h('td', { class: 'tnum' }, p.clears ? p.clears + '번' : '-')),
+            on ? h('tr', null, h('td', { colspan: '6' }, p.log.length ? h('ul', { class: 'play-log' }, p.log.map(function (g) {
+              return h('li', { class: 'tnum' }, stampOf(g.at) + ' · ' + playWhere(g) + ' · 레벨 ' + g.lv + ' · ' + playTime(g.sec) + ' · ' + (WEAPON[g.wk] || '') + ' · 난이도 ' + g.year + ' · ' + ({ clear: '클리어', dead: '쓰러짐', quit: '그만둠' }[g.how] || '하는 중'));
+            })) : h('p', { class: 'meta' }, '켜 보기만 했어요.'))) : null];
+          })))));
   }
 
   // 담당자별 표: 업무 분배기 팀원 포화도 표 모양. 막대는 가장 많은 사람 기준
@@ -5047,7 +5122,7 @@ function qaCall(fn /*, ...args */) {
     var downOut = false;
     det.addEventListener('cancel', function (e) { e.preventDefault(); });
     det.addEventListener('close', function () {
-      var t = $('toast');
+      var t = toastBox();
       if (t && det.contains(t)) document.body.appendChild(t);
       if (S.openNo) closeDetail();
     });
@@ -5078,7 +5153,7 @@ function qaCall(fn /*, ...args */) {
 
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', hideKbdHint, { once: true });
-    var toastEl = $('toast');
+    var toastEl = toastBox();
     toastEl.addEventListener('pointerenter', function () { T.hover = true; holdToast(); });
     toastEl.addEventListener('pointerleave', function () { T.hover = false; releaseToast(); });
     toastEl.addEventListener('focusin', holdToast);
