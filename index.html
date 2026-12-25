@@ -1720,6 +1720,7 @@ function qaCall(fn /*, ...args */) {
 
   var OPTS = window.QA_OPTS || {};
   var SITE = OPTS.site === true;    // 구글 없이 주인 PC 에서 도는 곳: 메일이 없어 주소로만 들어온다
+  function nameNote() { return SITE && !(S.me && S.me.lead) ? '이름은 관리자에게만 보여요. 다른 사람에게는 「팀원 번호」로 보여요.' : '담당과 기록에 이 이름으로 보여요.'; }
   function mailOf(e) { return /@qa\.local$/.test(e || '') ? '' : (e || ''); } // 이메일을 안 적은 사람의 이름표는 안 보여 준다
   var DEBUG = OPTS.debug === true;
   var PC = window.matchMedia('(min-width: 1024px)');
@@ -2476,7 +2477,7 @@ function qaCall(fn /*, ...args */) {
     });
     NP.card = h('div', { class: 'report-notice' },
       h('b', null, '이름을 정해 주세요'),
-      h('span', null, '팀에서 부를 이름을 적어 주세요. 담당과 기록에 이 이름으로 보여요.'),
+      h('span', null, '팀에서 부를 이름을 적어 주세요. ' + nameNote()),
       h('label', { class: 'sr-only', for: 'np-name' }, '내 이름'), NP.input,
       NP.btn,
       h('button', { type: 'button', class: 'btn sm quiet', onclick: function () { S.nameLater = true; render(); } }, '나중에'));
@@ -4466,7 +4467,7 @@ function qaCall(fn /*, ...args */) {
         h('section', null, block('내 이름'),
           h('dl', { class: 'settings' },
             h('dt', null, h('label', { for: 'set-name' }, '이름')),
-            h('dd', null, ST.name, ST.nameBtn, h('span', { class: 'meta' }, '담당과 기록에 이 이름으로 보여요.')),
+            h('dd', null, ST.name, ST.nameBtn, ST.nameNote = h('span', { class: 'meta' })),
             ST.emailDt = h('dt', null, '이메일'), ST.email,
             h('dt', null, '역할'), ST.role,
             h('dt', null, '이 기기'),
@@ -4476,7 +4477,7 @@ function qaCall(fn /*, ...args */) {
               ST.myLink = h('button', { type: 'button', class: 'btn quiet', onclick: function (e) { myLinkNow(e.currentTarget); } }, icon('link'), '내 전용 주소 복사'),
               h('span', { class: 'meta' }, (SITE ? '다른 폰이나 PC 에서 열 때는 내 전용 주소로 열어 주세요.' : '폰에서 열 때마다 번호를 물으면 내 전용 주소를 홈 화면에 추가해 주세요.') + ' 이 주소를 가진 사람은 내 이름으로 들어오니 남에게 보내면 안 돼요.')))),
         ST.site = SITE ? buildSite(block) : null,
-        h('section', null, h('h2', { class: 'block-title' }, '팀원', ST.teamNote), ST.teamTools, ST.joinBox, ST.team, ST.removedWrap),
+        ST.teamWrap = h('section', null, h('h2', { class: 'block-title' }, '팀원', ST.teamNote), ST.teamTools, ST.joinBox, ST.team, ST.removedWrap),
         h('section', null, block('게임 버전'),
           h('dl', { class: 'settings' },
             h('dt', null, '버전 목록'),
@@ -4725,6 +4726,8 @@ function qaCall(fn /*, ...args */) {
     var all = people();
     var active = all.filter(function (p) { return !p.removed; });
     var gone = all.filter(function (p) { return p.removed; });
+    ST.teamWrap.hidden = SITE && !(S.me && S.me.lead); // 서로의 정보는 안 보인다(서버도 안 보낸다)
+    ST.nameNote.textContent = nameNote();
     ST.teamTools.hidden = !can;
     ST.teamNote.textContent = can ? '역할·리드를 바꾸고 팀에서 뺄 수 있어요' : '초대와 역할은 리드가 다뤄요';
     fill(ST.team, active.length ? active.map(function (p) { return teamRow(p, leads.indexOf(p.email) >= 0, can); })
