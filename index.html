@@ -2151,6 +2151,7 @@ function qaCall(fn /*, ...args */) {
     if (S.inviteReason) { S.inviteReason = ''; S.inviteLeads = []; noticeSig = ''; } // 다시 열림(다시 등록 등)
     S.appUrl = r.appUrl || '';
     S.joinUrl = r.joinUrl || '';
+    S.site = r.site || null;
     absorb(r, 'full');
   }
 
@@ -2482,9 +2483,8 @@ function qaCall(fn /*, ...args */) {
       send('enterInvite', [OPTS.invite]).then(function (r) {
         busyBtn(go, false);
         if (r && r.ok && r.key) { entered(r.key); return; }
-        S.login.step = 'mail';
-        renderLogin();
-        LG.err.textContent = (r && r.reason) || '잠시 뒤에 다시 해 주세요';
+        if (r && r.field === 'token') { S.login.step = 'mail'; renderLogin(); } // 못 쓰는 주소일 때만 넘어간다. 잠깐 끊긴 것이면 다시 누르게 둔다
+        LG.err.textContent = (r && r.reason) || '들어가지 못했어요 · 연결을 확인하고 다시 눌러 주세요';
       });
     } }, '들어가기');
     return [h('h1', null, '초대를 받으셨네요'),
@@ -2493,6 +2493,8 @@ function qaCall(fn /*, ...args */) {
   }
 
   // 참여 주소로 왔으면 이름만 적고 들어간다. 주소 없이 왔으면 들어올 길을 알려 준다
+  var JOIN_REQ = hex(32);
+  function hex(n) { return Array.prototype.map.call(window.crypto.getRandomValues(new Uint8Array(n / 2)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
   function loginSite() {
     if (!OPTS.join) return [h('h1', null, '초대 주소로 열어 주세요'),
       h('p', { class: 'login-sub' }, '받은 초대 주소나 참여 주소를 그대로 누르면 바로 들어와요. 전에 쓰던 분은 「내 전용 주소」로 열거나, 초대한 사람에게 새 주소를 받아 주세요.'), LG.err];
@@ -2505,7 +2507,7 @@ function qaCall(fn /*, ...args */) {
       if (busy) return;
       busy = true;
       busyBtn(btn, true, '들어가는 중…');
-      send('join', [OPTS.join, S.login.name]).then(function (r) {
+      send('join', [OPTS.join, S.login.name, JOIN_REQ]).then(function (r) {
         busy = false;
         busyBtn(btn, false);
         if (r && r.ok && r.key) { entered(r.key); return; }
@@ -4117,7 +4119,7 @@ function qaCall(fn /*, ...args */) {
   }
   function sureDelete(p) {
     var ok = h('button', { type: 'button', class: 'btn primary', onclick: function () { write('markPost', [p.no, p.rev, '지움', qaNewReqId(Date.now())], { btn: ok, onOk: function (r) { dlg.close(); applyWrite(r); } }); } }, '지우기');
-    var dlg = dialog('sheet', '글을 지울까요?', h('p', null, '「' + p.title + '」 글과 댓글이 화면에서 사라져요. 시트에는 남아 있어서 주인이 되살릴 수 있어요.'), [h('button', { type: 'button', class: 'btn quiet', onclick: function () { dlg.close(); } }, '그만두기'), ok], true);
+    var dlg = dialog('sheet', '글을 지울까요?', h('p', null, '「' + p.title + '」 글과 댓글이 화면에서 사라져요. ' + (SITE ? '되살리는 단추는 없어요.' : '시트에는 남아 있어서 주인이 되살릴 수 있어요.')), [h('button', { type: 'button', class: 'btn quiet', onclick: function () { dlg.close(); } }, '그만두기'), ok], true);
     dlg.showModal();
   }
 
@@ -4409,10 +4411,10 @@ function qaCall(fn /*, ...args */) {
 
   function fillSite() {
     var s = S.site || {}, W = ST.st;
-    ST.site.hidden = !(S.me && S.me.owner);
+    ST.site.hidden = !(S.me && S.me.owner && !QA_KEY); // 폰에서 끄면 다시 켤 길이 없어 이 PC 에서만 보인다
     W.sw.checked = s.state === 'on' || s.state === 'wait';
     W.sw.disabled = s.state === 'none';
-    W.state.textContent = { on: '켜졌어요 · 이제 주소를 보낼 수 있어요', wait: '주소를 받는 중이에요…', none: '이 PC 에 cloudflared 가 없어 켤 수 없어요' }[s.state] || '꺼짐 · 이 PC 에서만 열려요';
+    W.state.textContent = { on: '켜졌어요 · 이제 주소를 보낼 수 있어요', wait: s.error ? s.error + ' · 다시 해 보는 중이에요' : '주소를 받는 중이에요…', none: '이 PC 에 cloudflared 가 없어 켤 수 없어요' }[s.state] || '꺼짐 · 이 PC 에서만 열려요';
     W.dir.textContent = s.dir || '';
     clearTimeout(W.timer);
     if (s.state === 'wait') W.timer = setTimeout(function () { siteCall('siteInfo', []); }, 1500);
@@ -4511,6 +4513,7 @@ function qaCall(fn /*, ...args */) {
       busyBtn(btn, false);
       if (!r || !r.ok) { toast((r && r.reason) || '잠시 뒤에 다시 해 주세요', { error: true }); return; }
       S.joinUrl = r.joinUrl;
+      if (S.site) S.site.join = what !== 'off';
       setSig = '';
       render();
       if (what === 'off') toast('참여 주소를 껐어요 · 이미 들어온 사람은 그대로예요');
@@ -4519,7 +4522,7 @@ function qaCall(fn /*, ...args */) {
   }
   function logoutNow(all, btn) {
     busyBtn(btn, true);
-    send('logout', [all]).then(function () { busyBtn(btn, false); toLogin(all ? '모든 기기에서 나왔어요' : '나왔어요'); });
+    send('logout', [all]).then(function () { busyBtn(btn, false); if (SITE && !QA_KEY) { toast('다른 기기에서 모두 나왔어요'); return; } toLogin(all ? '모든 기기에서 나왔어요' : '나왔어요'); });
   }
 
   // 이 브라우저에만 기억한다(저장이 막힌 환경이면 이번 화면 동안만)
@@ -4535,7 +4538,7 @@ function qaCall(fn /*, ...args */) {
     if (!ST) buildSettings();
     var dev = DEBUG || isDev();
     // 진단·맞추기 결과는 서명에 넣지 않는다(버튼을 누를 때만 그 칸에 그림)
-    var sig = [S.ver, S.joinUrl, S.appUrl, S.site && S.site.state, dev, blocked(), S.me && S.me.name, S.me && S.me.role, qaCanManageTeam(S.me), (S.leads || []).join(',')].join('|');
+    var sig = [S.ver, S.joinUrl, S.appUrl, JSON.stringify(S.site || 0), dev, blocked(), S.me && S.me.name, S.me && S.me.role, qaCanManageTeam(S.me), (S.leads || []).join(',')].join('|');
     if (sig === setSig) return;
     setSig = sig;
     var keep = focusSel($('scr-settings'));
@@ -4566,6 +4569,8 @@ function qaCall(fn /*, ...args */) {
         h('button', { type: 'button', class: 'btn quiet', onclick: function (e) { joinLinkNow('new', e.currentTarget); } }, '새 주소로 바꾸기'),
         h('button', { type: 'button', class: 'btn quiet', onclick: function (e) { joinLinkNow('off', e.currentTarget); } }, '끄기'),
         h('span', { class: 'meta' }, '이 주소 하나를 단톡방에 올리면 각자 ' + (SITE ? '이름만 적고' : '자기 이메일로 확인하고') + ' 들어와요. 역할은 QA로 시작해요.' + (SITE ? ' 다 들어오면 꺼 주세요.' : '')))
+      : S.site && S.site.join ? h('dd', null, h('button', { type: 'button', class: 'btn', onclick: function (e) { joinLinkNow('off', e.currentTarget); } }, '끄기'),
+        h('span', { class: 'meta' }, '만들어 둔 참여 주소가 있어요. 지금은 바깥이 꺼져 있어 안 열리고, 다시 켜면 그대로 살아나요.'))
       : h('dd', null, h('button', { type: 'button', class: 'btn', onclick: function (e) { joinLinkNow('on', e.currentTarget); } }, icon('link'), '참여 주소 만들기'),
         h('span', { class: 'meta' }, '여러 명을 한꺼번에 부를 때 써요. 주소를 가진 사람은 누구나 ' + (SITE ? '이름만 적고' : '자기 이메일로') + ' 들어올 수 있어요.' + (SITE && !S.appUrl ? ' 먼저 「바깥에서 열기」를 켜 주세요.' : '')))] : null);
     var st = S.data.settings || {};
@@ -4711,6 +4716,7 @@ function qaCall(fn /*, ...args */) {
   function personDialog(p) {
     var X = {};
     var errs = {};
+    var fresh = 'm' + hex(20) + '@qa.local'; // 이메일을 안 적은 사람의 이름표. 창 하나에 한 번만 지어, 다시 보내도 두 사람이 안 된다
     function errEl(k) { errs[k] = h('p', { class: 'form-error', hidden: true, id: 'pe-' + k }); return errs[k]; }
     function setErr(k, msg) {
       Object.keys(errs).forEach(function (key) {
@@ -4746,7 +4752,7 @@ function qaCall(fn /*, ...args */) {
     if (PC.matches) (p || SITE ? X.name : X.email).focus();
 
     function submit() {
-      var person = { email: X.email.value.trim(), name: X.name.value.trim(), role: X.role.value, discordId: X.discordId.value.trim() };
+      var person = { email: X.email.value.trim() || (SITE ? fresh : ''), name: X.name.value.trim(), role: X.role.value, discordId: X.discordId.value.trim() };
       if (!DEBUG) {
         if (!(SITE && !person.email) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.email)) return setErr('email', '이메일을 확인해 주세요 · 예: hong@naver.com');
         if (!person.name) return setErr('name', '이름을 적어 주세요');
