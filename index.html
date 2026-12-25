@@ -3979,6 +3979,11 @@ function qaCall(fn /*, ...args */) {
     var keep = focusSel(root);
     var all = qaSortPosts(S.data.posts);
     var build = all.filter(function (p) { return p.kind === '빌드'; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; })[0];
+    // 화면을 열어 둔 사이 새 게임이 올라왔으면 받을 파일이 있는지 한 번 물어본다
+    if (SITE && build && S.site && !(S.site.games || {})[build.version] && S.gameAsked !== build.version) {
+      S.gameAsked = build.version;
+      send('siteInfo', []).then(function (r) { if (r && r.ok) { S.site = r.site; bump(); render(); } });
+    }
     var kinds = R().postKinds || [];
     var list = all.filter(function (p) { return S.share ? p.kind === S.share : p !== build; });
     fill(root, [
