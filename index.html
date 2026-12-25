@@ -742,6 +742,8 @@ dialog.modal.view { width: min(1080px, calc(100vw - 64px)); }
 .build-card { display: flex; flex-direction: column; gap: 16px; margin-top: 20px; padding: 20px 24px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper); }
 .empty-build { gap: 4px; }
 .build-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.game-get { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 340px; }
+.game-get .meta { text-align: right; }
 .build-top h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: 22px; font-variant-numeric: tabular-nums; }
 .build-top h2 span { font-size: var(--fs-detail); font-weight: 500; }
 .build-body { white-space: pre-wrap; line-height: 1.7; font-size: var(--fs-row); }
@@ -924,6 +926,8 @@ dialog.modal.view { width: min(1080px, calc(100vw - 64px)); }
   .auto-tag { font-size: 12px; }
   .build-card { padding: 16px; }
   .build-top { flex-direction: column; align-items: stretch; }
+  .game-get { align-items: stretch; max-width: none; }
+  .game-get .meta { text-align: left; }
   .checks li { flex-wrap: wrap; padding: 10px 0; gap: 8px; }
   .checks .ck-t { flex-basis: 100%; }
   .ck-b { width: 100%; }
@@ -1040,6 +1044,7 @@ addEventListener('hashchange', function () { location.reload(); }); // 열려 �
   function hit(u, init) {
     return fetch(u + 'api', init).then(function (r) { if (!/json/.test(r.headers.get('content-type') || '')) throw new Error('HTTP ' + r.status); return r; });
   }
+  window.QA_BASE = where;
   // 안 닿으면 서버가 새 주소로 다시 켜졌을 수 있다: 주소를 다시 알아보고, 바뀌었을 때만 한 번 더 보낸다
   window.QA_POST = function (init) {
     return where().then(function (u) {
@@ -1052,6 +1057,7 @@ addEventListener('hashchange', function () { location.reload(); }); // 열려 �
 })();
 </script>
 <script>
+window.QA_BASE = window.QA_BASE || function () { return Promise.resolve('/'); };
 window.QA_POST = window.QA_POST || function (init) { return fetch('/api', init); };
 window.google = { script: { get run() {
   var ok = function () {}, bad = function () {};
@@ -4003,12 +4009,27 @@ function qaCall(fn /*, ...args */) {
   }
 
   // 지금 빌드: 받기 단추, 바뀐 점, 확인할 것(누르면 바로 표시), 이 버전에서 다시 볼 이슈
+  // 게임이 이 서버에 있으면 바로 내려받고, 아니면 글에 적힌 주소로 보낸다
+  function gameBtn(p, cls) {
+    var size = S.site && S.site.games && S.site.games[p.version];
+    if (!size) return p.link ? extLink(p.link, [icon('down2'), '게임 받기'], cls) : null;
+    var b = h('button', { type: 'button', class: cls, onclick: function () {
+      busyBtn(b, true, '준비하는 중…');
+      send('gameLink', [p.version]).then(function (r) {
+        busyBtn(b, false);
+        if (!r || !r.ok) { toast((r && r.reason) || '잠시 뒤에 다시 해 주세요', { error: true }); return; }
+        return window.QA_BASE().then(function (base) { h('a', { href: base + r.path, rel: 'noreferrer' }).click(); toast('내려받기를 시작했어요 · 다 받으면 파일을 두 번 눌러 켜 주세요', { ms: 9000 }); });
+      });
+    } }, icon('down2'), '게임 받기 · ' + Math.round(size / 1048576) + 'MB');
+    return h('div', { class: 'game-get' }, b, h('p', { class: 'meta' }, '윈도우 PC 에서 받아 주세요. 처음 켤 때 파란 경고 창이 뜨면 「추가 정보 › 실행」을 누르면 돼요. 예전 파일은 지워도 하던 기록은 그대로 이어져요.'));
+  }
+
   function buildCard(p) {
     var again = S.data.issues.filter(function (x) { return x.status === '고침' && (x.fixedIn === p.version || !x.fixedIn); });
     return h('section', { class: 'build-card' },
       h('div', { class: 'build-top' },
         h('div', null, h('p', { class: 'meta' }, '지금 받을 게임'), h('h2', null, p.version, h('span', null, p.title)), h('p', { class: 'meta' }, nameOf(p.who) + ' · ', agoEl('span', p.at))),
-        p.link ? extLink(p.link, [icon('down2'), '게임 받기'], 'btn primary big') : h('span', { class: 'meta' }, '받는 주소가 아직 없어요')),
+        gameBtn(p, 'btn primary big') || h('span', { class: 'meta' }, '받는 주소가 아직 없어요')),
       p.body ? h('div', { class: 'build-body' }, linked(p.body)) : null,
       checksEl(p),
       again.length ? h('div', { class: 'again' }, h('h3', { class: 'section-label' }, '이 버전에서 다시 확인할 이슈 ' + again.length), h('ul', null, again.slice(0, 6).map(function (is) {
@@ -4105,7 +4126,7 @@ function qaCall(fn /*, ...args */) {
     return [
       h('div', { class: 'detail-head' }, h('h2', { class: 'detail-title' }, p.title, p.status ? h('span', { class: 'chip chip-assign' }, p.status) : null),
         h('p', { class: 'meta' }, nameOf(p.who) + ' · ', agoEl('time', p.at), p.version ? ' · ' + p.version : '')),
-      p.link ? h('div', null, extLink(p.link, [icon(p.kind === '빌드' ? 'down2' : 'link'), p.kind === '빌드' ? '게임 받기' : '링크 열기'], 'btn primary')) : null,
+      p.kind === '빌드' ? gameBtn(p, 'btn primary') : p.link ? h('div', null, extLink(p.link, [icon('link'), '링크 열기'], 'btn primary')) : null,
       p.body ? h('div', { class: 'body-text' }, linked(p.body)) : null,
       checksEl(p),
       canEditPost(p) ? h('div', { class: 'd-acts' },
