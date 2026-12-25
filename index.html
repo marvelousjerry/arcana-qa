@@ -2444,7 +2444,7 @@ function qaCall(fn /*, ...args */) {
     if (S.bootError === 'net') {
       out.push(h('div', { class: 'band-error', role: 'alert' },
         h('b', null, '실패 (연결 안 됨)'),
-        h('span', null, SITE ? '게시판을 켜 둔 PC 가 꺼져 있거나 인터넷이 끊겼어요. 잠시 뒤에 다시 시도해 주세요.' : '서버에 닿지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.'),
+        h('span', null, '서버에 닿지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.'),
         S.bootReason ? h('span', { class: 'meta' }, S.bootReason) : null,
         h('button', { type: 'button', class: 'btn sm', onclick: start }, '다시 시도')));
     }
@@ -4299,7 +4299,7 @@ function qaCall(fn /*, ...args */) {
 
   // 플레이 현황: 주인에게만 보인다(서버도 주인에게만 준다). 줄을 누르면 최근 판이 펼쳐진다
   var PLAY = { list: null, at: 0, open: '' };
-  var WEAPON = { scythe: '낫', fork: '창', flail: '해머', cleaver: '칼' };
+  var WEAPON = { scythe: '낫', gun: '장총', shear: '가위', fork: '창', flail: '해머', cleaver: '칼', wheel: '톱니' };
   var REGION = ['황동 외곽', '네온 골목', '냉각 구역', '용광로 지하', '딜러의 심장부'];
   function playWhere(g) { return g.step > 15 ? '무한 ' + g.step : (REGION[Math.floor((g.step - 1) / 3)] || '') + ' ' + g.step + '/15'; }
   function playTime(sec) { return sec < 60 ? sec + '초' : Math.floor(sec / 60) + '분'; }
