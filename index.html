@@ -335,7 +335,54 @@ select.field {
 .c-time { text-align: right; font-size: var(--fs-meta); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 64px 16px; color: var(--ink-2); text-align: center; }
 .loading { padding: 64px 16px; color: var(--ink-2); text-align: center; }
-/* 빈 목록(#092 필터 풀기 제안, #440 시작 버튼) — 그림은 빼고 단추 모양·움직임만 */
+/* 빈 목록(#092 돋보기·필터 풀기 제안, #440 폴더·시작 버튼) — 그림은 열릴 때 한 번만 움직인다
+   Lucian UX/UI Prompt #440, #092 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#440 */
+.u092-art { width: 150px; height: 92px; }
+.u092-art svg { width: 100%; height: 100%; overflow: visible; }
+.u092-shelf { stroke: var(--rule); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 2 9; }
+.u092-lens { animation: u092-scan 3.6s ease-in-out; }
+@keyframes u092-scan {
+  25% { transform: translate(46px, 10px) rotate(8deg); }
+  50% { transform: translate(78px, -4px) rotate(-4deg); }
+  75% { transform: translate(30px, -8px) rotate(-10deg); }
+}
+.u092-lens circle { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--ink); stroke-width: 5; }
+.u092-lens path { fill: none; stroke: var(--ink); stroke-width: 7; stroke-linecap: round; }
+.u092-lens .gl { stroke: var(--surface); stroke-opacity: 0.7; stroke-width: 3; }
+.u440-ill { position: relative; }
+.u440-il { display: block; width: 150px; height: 112px; overflow: visible; }
+.u440-il .sh { fill: var(--ink); opacity: 0.08; }
+.u440-il .bk { fill: color-mix(in srgb, var(--accent) 38%, var(--surface)); }
+.u440-il .fr, .u440-il .hd { fill: var(--accent); }
+.u440-il .fh { fill: var(--on-accent); opacity: 0.16; }
+.u440-il .p { fill: var(--surface); stroke: var(--rule); stroke-width: 1.2; }
+.u440-il .ln { fill: var(--rule); }
+.u440-il .sp { fill: var(--hold); opacity: 0.8; }
+.u440-il .sp + .sp { fill: var(--accent); }
+.u440-il .doc { transform-box: view-box; transform-origin: 80px 50px; animation: u440-drop 0.8s cubic-bezier(0.4, 0, 0.6, 1) backwards; }
+@keyframes u440-drop {
+  0% { opacity: 0; transform: translateY(-110px) rotate(-10deg); }
+  20% { opacity: 1; }
+  62% { transform: translateY(6px) rotate(2deg); }
+  80% { transform: translateY(-3px) rotate(-1deg); }
+  100% { opacity: 1; transform: none; }
+}
+.u440-il .fol { transform-box: view-box; transform-origin: 80px 112px; animation: u440-bump 0.9s cubic-bezier(0.3, 1.4, 0.5, 1) 0.38s; }
+@keyframes u440-bump { 25% { transform: scale(1.06, 0.9); } 55% { transform: scale(0.97, 1.04); } }
+.u440-burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.u440-burst i {
+  --a: -60deg; position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--hold); opacity: 0;
+  animation: u440-pop 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) 0.42s;
+}
+.u440-burst i:nth-child(2) { --a: -25deg; background: var(--accent); }
+.u440-burst i:nth-child(3) { --a: 10deg; background: var(--soon); }
+.u440-burst i:nth-child(4) { --a: 45deg; }
+.u440-burst i:nth-child(5) { --a: -95deg; background: var(--accent); }
+.u440-burst i:nth-child(6) { --a: 80deg; background: var(--ink-2); }
+@keyframes u440-pop {
+  0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(1); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(-58px) scale(0.4); }
+}
 .u092-nt { margin: 0; color: var(--ink); font-weight: 600; }
 .u092-ns { margin: -8px 0 0; font-size: var(--fs-meta); }
 .u092-sg {
@@ -796,7 +843,7 @@ dialog.modal.view { width: min(1080px, calc(100vw - 64px)); }
   .u433-chk-cb, .u433-chk-cb path, .u471-b, .u471-b svg, .u471-t, .u470 .u470-undo, .u470-ar, .u092-sg, .u092-sg svg,
   .u440-go, .choice span, .sev-opt .box, .more > summary svg { transition: none !important; }
   .field[aria-invalid='true']:not(:disabled), .detail-modal > .u273, .u273.is-next > .panel, .u273.is-prev > .panel,
-  dialog.modal[open], .u092-sg, .u299 .sat-fill, .u299 .bar-fill, .u433-chk-in:checked + .u433-chk-cb { animation: none; }
+  dialog.modal[open], .u092-sg, .u092-lens, .u440-il .doc, .u440-il .fol, .u440-burst i, .u299 .sat-fill, .u299 .bar-fill, .u433-chk-in:checked + .u433-chk-cb { animation: none; }
   /* 토스트는 움직임 없이 나타나고 사라짐만 남긴다 */
   .toast, .toast.on { transform: translateX(-50%); }
   .toast.on { animation: none; }
@@ -2757,6 +2804,7 @@ function qaCall(fn /*, ...args */) {
 
   // 목록
   var listSig = '';
+  var emptySig = '';  // 그대로 비어 있으면 다시 안 그린다 — 남이 글을 올릴 때마다 그림이 또 움직이지 않게
   function renderList() {
     var listEl = $('list');
     if (!S.ready) {
@@ -2770,6 +2818,9 @@ function qaCall(fn /*, ...args */) {
     var sig = [S.ver, S.view, S.query, S.openNo, S.cursor, S.fresh.join(','), blocked()].join('|');
     if (sig === listSig) return;
     listSig = sig;
+    var bare = S.items.length ? '' : [S.view, S.query, !S.data.issues.length, blocked(), PC.matches].join('|');
+    if (bare && bare === emptySig && listEl.querySelector('.empty')) return;
+    emptySig = bare;
     var keep = focusSel(listEl);
     fill(listEl, S.items.length ? S.items.map(rowEl) : emptyEl());
     refocus(listEl, keep);
@@ -2811,7 +2862,34 @@ function qaCall(fn /*, ...args */) {
       agoEl('span', is.updatedAt, { class: 'c-time' })));
   }
 
-  // 빈 목록: 업무 분배기 NoResults(#092) 제안 단추·FirstEmpty(#440) 시작 단추
+  // 빈 목록: 업무 분배기 NoResults(#092) 돋보기·제안 단추, FirstEmpty(#440) 폴더·시작 단추. 그림은 열릴 때 한 번만 움직인다
+  function draw(tag, attrs, kids) {
+    var n = document.createElementNS(SVG_NS, tag);
+    Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    (kids || []).forEach(function (k) { n.appendChild(k); });
+    return n;
+  }
+  function lensArt() {
+    return h('div', { class: 'u092-art', 'aria-hidden': 'true' }, draw('svg', { viewBox: '0 0 150 92' }, [
+      draw('path', { class: 'u092-shelf', d: 'M8 30h134M8 56h134M8 82h134' }),
+      draw('g', { class: 'u092-lens' }, [
+        draw('circle', { cx: 34, cy: 38, r: 20 }),
+        draw('path', { class: 'gl', d: 'M24 30a12 12 0 0 1 8-5' }),
+        draw('path', { d: 'M48 52l14 14' })])]));
+  }
+  function folderArt() {
+    function bar(cls, y, w, ht) { return draw('rect', { class: cls, x: 57, y: y, width: w, height: ht, rx: ht / 2 }); }
+    return h('div', { class: 'u440-ill', 'aria-hidden': 'true' }, draw('svg', { class: 'u440-il', viewBox: '0 0 160 120' }, [
+      draw('ellipse', { class: 'sh', cx: 80, cy: 116, rx: 50, ry: 5 }),
+      draw('path', { class: 'sp', d: 'M138 22l1.8 4.4 4.4 1.8-4.4 1.8-1.8 4.4-1.8-4.4-4.4-1.8 4.4-1.8z' }),
+      draw('path', { class: 'sp', d: 'M20 40l1.4 3.4 3.4 1.4-3.4 1.4-1.4 3.4-1.4-3.4-3.4-1.4 3.4-1.4z' }),
+      draw('g', { class: 'fol' }, [
+        draw('path', { class: 'bk', d: 'M28 34a8 8 0 0 1 8-8h22a6 6 0 0 1 4.6 2.2l4.6 5.8H124a8 8 0 0 1 8 8v58a8 8 0 0 1-8 8H36a8 8 0 0 1-8-8z' }),
+        draw('g', { class: 'doc' }, [draw('rect', { class: 'p', x: 50, y: 24, width: 60, height: 58, rx: 6 }), bar('hd', 31, 20, 5), bar('ln', 42, 44, 3.5), bar('ln', 50, 36, 3.5)]),
+        draw('path', { class: 'fr', d: 'M22 56a8 8 0 0 1 8-8h100a8 8 0 0 1 8 8.6l-4.4 44a8 8 0 0 1-8 7.4H34.4a8 8 0 0 1-8-7.4z' }),
+        draw('path', { class: 'fh', d: 'M30 48h100a8 8 0 0 1 8 8.6l-.3 3H22.1l-.1-3.6A8 8 0 0 1 30 48z' })])]),
+      h('span', { class: 'u440-burst' }, [0, 1, 2, 3, 4, 5].map(function () { return h('i', null); })));
+  }
   function suggest(struck, text, fn) {
     return h('button', { type: 'button', class: 'u092-sg', onclick: fn }, h('s', null, struck), h('span', null, text), icon('arrow'));
   }
@@ -2819,16 +2897,19 @@ function qaCall(fn /*, ...args */) {
     var v = qaViews().filter(function (x) { return x.id === S.view; })[0];
     if (!S.data.issues.length) {
       return h('li', { class: 'empty' },
+        folderArt(),
         h('p', { class: 'u092-nt' }, '아직 올라온 이슈가 없어요.'),
         h('p', null, '게임하다 이상한 걸 보면 바로 올려 주세요.'),
         PC.matches && !blocked() ? h('button', { type: 'button', class: 'btn u440-go', onclick: openCreate }, icon('plus'), '이슈 올리기') : null);
     }
     if (S.query.trim()) {
       return h('li', { class: 'empty' },
+        lensArt(),
         h('p', { class: 'u092-nt' }, '검색에 맞는 이슈가 없어요.'),
         h('div', null, suggest(S.query.trim(), '검색 지우기', function () { setQuery(''); })));
     }
     return h('li', { class: 'empty' },
+      lensArt(),
       h('p', { class: 'u092-nt' }, '\'' + (v ? v.label : '') + '\' 이슈가 없어요.'),
       S.view !== 'all' ? h('div', null, suggest(v ? v.label : '', '전체 보기', function () { setView('all'); })) : null);
   }
